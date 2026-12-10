@@ -4,7 +4,7 @@
 
 **Tinta Manuscrita** is a free handwritten serif type family. Every letter was drawn as pen strokes and then inked with a simulated broad-nib pen, so the text looks written by hand but still reads easily in paragraphs. Its proportions follow [Lora](https://github.com/cyrealtype/lora-cyrillic).
 
-Version 2.100 · [SIL Open Font License 1.1](OFL.txt) · Designed by [David Hurtado](https://davidhurtado.ai)
+Version 2.200 · [SIL Open Font License 1.1](OFL.txt) · Designed by [David Hurtado](https://davidhurtado.ai)
 
 ## What makes it different
 
@@ -139,6 +139,7 @@ The fonts and the code are released under the [SIL Open Font License 1.1](OFL.tx
 
 ## Version history
 
+- **2.200** (10 December 2026): smoother C and G. The top arm of C, c, G and g and the bottom of G no longer wobble, in every style and in the accented forms (Ç, Ć, Č, Ğ, Ģ and the rest).
 - **2.100** (10 December 2026): technical review with Font Bakery. Fixes to vertical metrics, STAT table, ligature carets, font names, equal-width math signs, and the shapes of ß and §. Smaller files.
 - **2.000** (10 December 2026): full family (Italic, Bold and Bold Italic added), own spacing and kerning, cleaner outlines.
 - **1.100** (9 December 2026): three drawn alternates per letter, chosen by context.

@@ -25,6 +25,8 @@ if BOLD:
 if ITAL:
     pen.HAND.update(base_slant=9.0)
     pen.NIB_ANG = 28.0
+if os.environ.get("HANDP"):
+    pen.HAND.update(json.loads(os.environ["HANDP"]))
 TSL = math.tan(math.radians(pen.HAND["base_slant"]))
 import spacing
 OWN_SPACING = os.environ.get("OWN_SPACING", "1") == "1"
@@ -36,8 +38,6 @@ CLEAN = {}
 MATH = {"plus", "minus", "multiply", "divide", "equal", "less", "greater", "plusminus", "logicalnot",
         "approxequal", "notequal", "lessequal", "greaterequal"}
 MATH_W = 600
-if os.environ.get("HANDP"):
-    pen.HAND.update(json.loads(os.environ["HANDP"]))
 if BOLD:
     pen.HAND["fit_err"] *= 1.3          # same relative precision on the wider pen
 
@@ -67,6 +67,11 @@ for c in [((50, 0), (50, 700), (450, 700), (450, 0)), ((100, 50), (400, 50), (40
     nd.moveTo(c[0]); [nd.lineTo(p) for p in c[1:]]; nd.closePath()
 glyphs[".notdef"] = nd.glyph(); metrics[".notdef"] = 500
 
+# C, G and their accented forms: calmer hand at the arm ends (less tremble and bleed), same seeds
+CALM_GLYPHS = {b + a for b in "CGcg" for a in ("", "cedilla", "acute", "circumflex", "dotaccent", "caron", "breve")} | {"uni0122", "uni0123"}
+CALM = 0.45
+CALM_HAND = {"trem_amp": pen.HAND["trem_amp"] * (1 - CALM), "bleed_amp": pen.HAND["bleed_amp"] * (1 - CALM),
+             "skel_amp": pen.HAND["skel_amp"] * (1 - CALM * 0.75), "stroke_jit": pen.HAND["stroke_jit"] * (1 - CALM)}
 cmap = {}
 cyc = []
 names = list(GLYPHS.keys())
@@ -100,8 +105,9 @@ for name in names:
             adv = MATH_W
             shift = (MATH_W - (clean.xMax - clean.xMin)) / 2 - clean.xMin
         CLEAN[name] = (clean, shift)
+        hand = CALM_HAND if name in CALM_GLYPHS else None
         for v, s in enumerate(SUF):
-            g = pen.render_glyph(strokes, seed=f"{name}/{v}", shift=shift,
+            g = pen.render_glyph(strokes, seed=f"{name}/{v}", hand=hand, shift=shift,
                                  design=pen.design_for(name, v, DESIGN))
             order.append(name + s); glyphs[name + s] = g; metrics[name + s] = adv
     if name in lname2cp:

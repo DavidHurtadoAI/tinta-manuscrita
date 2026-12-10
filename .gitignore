@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+build/
+Lora/
+*.log
+*.audit.txt
+*.fixes.json

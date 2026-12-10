@@ -1,0 +1,8 @@
+fonttools>=4.60
+skia-pathops>=0.8
+shapely>=2.0
+numpy>=1.26
+uharfbuzz>=0.40
+ttfautohint-py>=0.5
+opentype-sanitizer>=9.0
+brotli>=1.1

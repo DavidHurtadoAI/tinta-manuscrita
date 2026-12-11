@@ -7,7 +7,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="$(mkdir -p "${1:-$HERE/../build}" && cd "${1:-$HERE/../build}" && pwd)"
 : "${LORA_DIR:?Set LORA_DIR to the folder with the Lora TTF files}"
 export LORA_DIR="$(cd "$LORA_DIR" && pwd)"
-VERSION="${VERSION:-2.100}"
+VERSION="${VERSION:-2.300}"
 
 mkdir -p "$OUT/TintaManuscrita" "$OUT/TintaManuscritaSuelta"
 for STY in "Regular" "Italic" "Bold" "Bold Italic"; do

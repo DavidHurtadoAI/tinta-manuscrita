@@ -10,7 +10,7 @@ from fontTools.fontBuilder import FontBuilder
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 import uharfbuzz as hb
 import pen
-from glyph_sets import GLYPHS, LIGATURES, FEA_EXTRA, EXTRA_CMAP
+from glyph_sets import GLYPHS, LIGATURES, FEA_EXTRA, EXTRA_CMAP, COMB, COMB_ANCHOR, BASE_ANCHORS
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "Manuscrita.ttf"
 NVAR = int(sys.argv[2]) if len(sys.argv) > 2 else 4
@@ -74,6 +74,8 @@ CALM_HAND = {"trem_amp": pen.HAND["trem_amp"] * (1 - CALM), "bleed_amp": pen.HAN
              "skel_amp": pen.HAND["skel_amp"] * (1 - CALM * 0.75), "stroke_jit": pen.HAND["stroke_jit"] * (1 - CALM)}
 cmap = {}
 cyc = []
+MARK_CX = -260          # zero-width marks sit over the previous letter even without GPOS
+MARK_SHIFT = {}
 names = list(GLYPHS.keys())
 for name in names:
     strokes = GLYPHS[name]
@@ -81,6 +83,13 @@ for name in names:
         adv = strokes if isinstance(strokes, int) else (lhm[name][0] if name in lhm.metrics else 263)
         for s in SUF:
             order.append(name + s); glyphs[name + s] = TTGlyphPen(None).glyph(); metrics[name + s] = adv
+    elif name in COMB:                  # combining mark: one form, zero advance
+        clean = pen.render_glyph(strokes)
+        clean.recalcBounds(None)
+        shift = MARK_CX - (clean.xMin + clean.xMax) / 2
+        MARK_SHIFT[name] = shift
+        order.append(name); glyphs[name] = pen.render_glyph(strokes, seed=f"{name}/0", shift=shift)
+        metrics[name] = 0
     else:
         clean = pen.render_glyph(strokes)
         clean.recalcBounds(None)
@@ -112,7 +121,7 @@ for name in names:
             order.append(name + s); glyphs[name + s] = g; metrics[name + s] = adv
     if name in lname2cp:
         cmap[lname2cp[name]] = name
-    if name not in ("uni00A0",):
+    if name not in ("uni00A0",) and name not in COMB:
         cyc.append(name)
 for cp, n in EXTRA_CMAP.items():
     if n in GLYPHS:
@@ -132,6 +141,9 @@ for lig, strokes in LIGATURES.items():
                                                                   design=pen.design_for(lig, v, DESIGN))
         metrics[lig + s] = adv
 
+COPYRIGHT = ("Copyright 2026 The Tinta Manuscrita Project Authors (https://github.com/DavidHurtadoAI/tinta-manuscrita). "
+             "Portions derived from Lora: Copyright 2011 The Lora Project Authors "
+             "(https://github.com/cyrealtype/Lora-Cyrillic), with Reserved Font Name \"Lora\".")
 fb = FontBuilder(1000, isTTF=True)
 fb.setupGlyphOrder(order)
 cmap.pop(0x00AD, None)
@@ -149,8 +161,10 @@ PS = FAMILY.replace(" ", "") + "-" + SUBF.replace(" ", "")
 fb.setupNameTable({"familyName": FAMILY, "styleName": SUBF, "uniqueFontIdentifier": f"{VERSION:.3f};DHAI;{PS}",
                    "fullName": f"{FAMILY} {SUBF}" if SUBF != "Regular" else f"{FAMILY} Regular", "psName": PS,
                    "version": f"Version {VERSION:.3f}",
-                   "copyright": "Hand-drawn design after Lora (Copyright 2011 The Lora Project Authors). SIL Open Font License 1.1.",
-                   "licenseDescription": "SIL Open Font License, Version 1.1", "licenseInfoURL": "https://openfontlicense.org",
+                   "copyright": COPYRIGHT,
+                   "licenseDescription": "This Font Software is licensed under the SIL Open Font License, Version 1.1. "
+                                         "This license is available with a FAQ at: https://openfontlicense.org",
+                   "licenseInfoURL": "https://openfontlicense.org",
                    "designer": "David Hurtado", "manufacturer": "DavidHurtado.ai",
                    "vendorURL": "https://davidhurtado.ai"}, mac=False)
 fb.setupOS2(sTypoAscender=1006, sTypoDescender=-274, sTypoLineGap=0, usWinAscent=1006, usWinDescent=274,
@@ -235,6 +249,8 @@ for a in CORE:
 
 
 def _base(name):
+    if "." in name and name.split(".")[0] in GLYPHS:
+        return _base(name.split(".")[0])
     cp = lname2cp.get(name) or next((c for c, n in EXTRA_CMAP.items() if n == name), None)
     if not cp:
         return name
@@ -267,6 +283,8 @@ ENV = {}
 for name in names:
     if GLYPHS[name] == "space" or isinstance(GLYPHS[name], int):
         continue
+    if name in COMB:
+        continue
     ENV[name] = envelope(gsf, [name + s for s in SUF])
 pchars = [n for cp, n in cmap.items() if n in ENV]
 pchars = list(dict.fromkeys(pchars))
@@ -283,6 +301,25 @@ json.dump({f"{a} {b}": [v, kerns_final.get((a, b), 0)] for (a, b), v in fixes.it
           open(OUT + ".fixes.json", "w"), indent=0)
 
 fea = []
+if COMB:
+    # ccmp comes first: HarfBuzz applies lookups in list order, and calt must see its result
+    top_m = [n for n in COMB if COMB_ANCHOR[n][0] == "top" and not n.endswith(".case")]
+    bot_m = [n for n in COMB if COMB_ANCHOR[n][0] != "top"]
+    fea.append("@CM_TOP = [" + " ".join(top_m) + "];")
+    fea.append("@CM_TOP_CASE = [" + " ".join(n + ".case" for n in top_m) + "];")
+    fea.append("@CM_BOT = [" + " ".join(bot_m) + "];")
+    ucs = [n for cp, n in sorted(cmap.items()) if unicodedata.category(chr(cp)) == "Lu"]
+    fea.append("@CM_UC = [" + " ".join(dict.fromkeys(ucs)) + "];")
+    fea.append("feature ccmp {")
+    fea.append("  lookup ccmp_dotless { sub i' @CM_TOP by dotlessi; sub j' @CM_TOP by uni0237; "
+               "sub iogonek' @CM_TOP by iogonek.dotless; sub iogonek' @CM_BOT @CM_TOP by iogonek.dotless; "
+               "sub i' @CM_BOT @CM_TOP by dotlessi; sub j' @CM_BOT @CM_TOP by uni0237; "
+               "sub i' @CM_BOT @CM_BOT @CM_TOP by dotlessi; sub j' @CM_BOT @CM_BOT @CM_TOP by uni0237; "
+               "} ccmp_dotless;")
+    fea.append("  lookup ccmp_case { sub @CM_UC @CM_TOP' by @CM_TOP_CASE; "
+               "sub @CM_UC @CM_BOT @CM_TOP' by @CM_TOP_CASE; "
+               "sub @CM_TOP_CASE @CM_TOP' by @CM_TOP_CASE; } ccmp_case;")
+    fea.append("} ccmp;")
 if LIGATURES:
     fea.append("feature liga {")
     for lig in sorted(LIGATURES, key=lambda n: -n.count("_")):
@@ -309,11 +346,12 @@ for st_ in range(NVAR):
         k = (st_ + STEP[gi]) % NVAR
         if k:
             rules.append(f"sub @B{st_}_{gi} @DEF' by @ALT{k};")
-fea.append("lookup cycle { " + " ".join(rules) + " } cycle;")
+fea.append("lookup cycle { lookupflag IgnoreMarks; " + " ".join(rules) + " } cycle;")
 fea.append("feature calt { lookup cycle; } calt;")
 fea.append(FEA_EXTRA)
 _ligs = [l + s for l in LIGATURES for s in SUF]
-_bases = [g for g in order if g not in _ligs and g != ".notdef"]
+_marks = [g for g in order if g in COMB]
+_bases = [g for g in order if g not in _ligs and g != ".notdef" and g not in COMB]
 _car = []
 for l in LIGATURES:
     n_ = l.count("_") + 1
@@ -321,8 +359,66 @@ for l in LIGATURES:
         a_ = metrics[l + s]
         _car.append(f"  LigatureCaretByPos {l + s} " + " ".join(str(round(a_ * k / n_)) for k in range(1, n_)) + ";")
 _ligcls = ("[" + " ".join(_ligs) + "]") if _ligs else ""
-fea.append("table GDEF {\n  GlyphClassDef [" + " ".join(_bases) + "], " + _ligcls + ", , ;\n" +
+fea.append("table GDEF {\n  GlyphClassDef [" + " ".join(_bases) + "], " + _ligcls + ", [" + " ".join(_marks) + "], ;\n" +
            "\n".join(_car) + "\n} GDEF;")
+
+
+# ---- combining marks: ccmp (dotless i/j, cap-height forms) and mark attachment
+def map_pt(strokes, x, y, design=None, shift=0.0):
+    """skeleton point -> final position, following pen.render_glyph without the hand jitter"""
+    H = pen.HAND
+    if H["skel_sx"] != 1.0 or H["skel_sy"] != 1.0 or H["skel_yoff"]:
+        allp = [q for st in strokes for q in st.pts]
+        cx0 = (min(q[0] for q in allp) + max(q[0] for q in allp)) / 2
+        f = lambda a, b: (cx0 + (a - cx0) * H["skel_sx"], H["skel_yoff"] + b * H["skel_sy"])
+        x, y = f(x, y)
+        strokes = [st.mapped(f) for st in strokes]
+    if design:
+        allp = [q for st in strokes for q in st.pts]
+        cx = (min(q[0] for q in allp) + max(q[0] for q in allp)) / 2
+        x, y = (cx + (x - cx) * design["sx"] + math.tan(math.radians(design["slant"])) * y,
+                y * design["sy"] + design["dy"])
+    return round(x + shift + TSL * y), round(y)
+
+
+if COMB:
+    for n in COMB:
+        kind, (ax, ay) = COMB_ANCHOR[n]
+        px, py = map_pt(COMB[n], ax, ay, None, MARK_SHIFT[n])
+        fea.append(f"markClass {n} <anchor {px} {py}> @MC_{kind};")
+    GN = {"dotlessj": "uni0237"}
+    RGN = {v: k for k, v in GN.items()}
+    # every letter gets anchors: plain letters from BASE_ANCHORS, precomposed ones from their
+    # base letter (one mark height higher above when they already carry a mark above)
+    ANCH = {GN.get(b, b): anc for b, anc in BASE_ANCHORS.items()}
+    for n in names:
+        if n in ANCH or n in COMB or not isinstance(GLYPHS[n], list):
+            continue
+        root = _base(n)
+        key = RGN.get(root, root)
+        if root == n or key not in BASE_ANCHORS:
+            continue
+        key = {"i": "dotlessi", "j": "dotlessj"}.get(key, key)
+        cp = lname2cp.get(n) or next((c for c, m in EXTRA_CMAP.items() if m == n), None)
+        dec = unicodedata.normalize("NFD", chr(cp)) if cp else ""
+        above = any(unicodedata.combining(c) == 230 for c in dec)
+        a = dict(BASE_ANCHORS[key])
+        if above:
+            bump = 110 if key[0].isupper() else 130
+            a["top"] = (a["top"][0], a["top"][1] + bump)
+        ANCH[n] = a
+    fea.append("feature mark {")
+    for kind in ("top", "bottom", "ogonek"):
+        fea.append(f"  lookup mark_{kind} {{")
+        for gname, anc in ANCH.items():
+            st = GLYPHS[gname]
+            shift = CLEAN[gname][1]
+            ax, ay = anc[kind]
+            for v, s in enumerate(SUF):
+                px, py = map_pt(st, ax, ay, pen.design_for(gname, v, DESIGN), shift)
+                fea.append(f"    pos base {gname + s} <anchor {px} {py}> mark @MC_{kind};")
+        fea.append(f"  }} mark_{kind};")
+    fea.append("} mark;")
 cls = lambda g: "@k_" + g.replace(".", "_")
 for g in sorted({g for p in fixes for g in p}):
     fea.append(f"{cls(g)} = [" + " ".join(g + s for s in SUF) + "];")

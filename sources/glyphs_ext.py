@@ -5,7 +5,7 @@ from pen import S, C, arc, render_glyph
 from glyphs_lc import LC, foot, top_serif, entry, dot, O, ring, arch, X, A, D, UPY, BX
 from glyphs_lc import ITALIC as _ITALIC0
 from glyphs_uc import UC, ts, stem
-from glyphs_sym import MARK, EX, P, COMMA, mv, mirror, rot180
+from glyphs_sym import MARK, EX, P, COMMA, mv, mirror, rot180, CX as _CX
 
 CAP = 700
 INT = pathops.PathOp.INTERSECTION
@@ -82,13 +82,15 @@ def below(base, marks, name):
 TOPS = {
     "macron": "A a E e I dotlessi O o U u",
     "breve": "A a E e G g I dotlessi O o U u",
-    "acute": "C c L N n R r S s Z z",
+    "acute": "C c L N n R r S s W w Z z",
     "circumflex": "C c G g J dotlessj S s W w Y y",
     "dotaccent": "C c E e G g Z z",
     "caron": "C c D E e N n R r S s T Z z",
     "tilde": "I dotlessi U u",
     "ring": "U u",
     "hungarumlaut": "O o U u",
+    "grave": "W w Y y",
+    "dieresis": "W w",
 }
 NAME = {"dotlessi": "i", "dotlessj": "j"}
 for mark, bases in TOPS.items():
@@ -187,3 +189,76 @@ from glyphs_lc import ITALIC as _IT
 if _IT:
     from glyphs_lc_it import patch_ext as _pe
     _pe(G)
+
+# ------------------------------------------------------------------ combining marks (2.300)
+# Zero-width marks for the mark feature. Each one is drawn the way the precomposed letters
+# draw it: lowercase size at x-height + 80, and a flatter ".case" form at cap height that
+# ccmp swaps in after capitals. COMB_ANCHOR gives the attachment point in skeleton space.
+TOP_COMB = {"gravecomb": "grave", "acutecomb": "acute", "uni0302": "circumflex", "tildecomb": "tilde",
+            "uni0304": "macron", "uni0306": "breve", "uni0307": "dotaccent", "uni0308": "dieresis",
+            "uni030A": "ring", "uni030B": "hungarumlaut", "uni030C": "caron"}
+COMB, COMB_ANCHOR = {}, {}
+for _n, _m in TOP_COMB.items():
+    _y = 580 + UPY
+    COMB[_n] = mv(MARK[_m], 0, _y)
+    COMB_ANCHOR[_n] = ("top", (0, _y))
+    _yc = 785 + UPY
+    COMB[_n + ".case"] = (mv(MARK[_m], 0, _yc + 10, 0.95, 0.82) if _m == "ring" else mv(MARK[_m], 0, _yc, 1, 0.82))
+    COMB_ANCHOR[_n + ".case"] = ("top", (0, _yc))
+COMB["uni0326"] = mv(COMMA_BELOW, 0, 0)
+COMB_ANCHOR["uni0326"] = ("bottom", (0, 0))
+COMB["uni0327"] = mv(MARK["cedilla"], 0, 0)
+COMB_ANCHOR["uni0327"] = ("bottom", (0, 0))
+COMB["uni0328"] = mv(OGONEK, 0, 0)
+COMB_ANCHOR["uni0328"] = ("ogonek", (0, 0))
+
+
+def _band_safe(base, y0, y1):
+    try:
+        b = _band(BASES[base], y0, y1)
+        if b and b[2] > b[0]:
+            return (b[0] + b[2]) / 2
+    except Exception:
+        pass
+    g = render_glyph(BASES[base]); g.recalcBounds(None)
+    return (g.xMin + g.xMax) / 2
+
+
+def _ymax(base):
+    g = render_glyph(BASES[base]); g.recalcBounds(None)
+    return g.yMax
+
+
+# dotless i with ogonek, for soft-dotted i followed by marks above (ccmp)
+G["iogonek.dotless"] = LC["dotlessi"] + mv(OGONEK, anchor("dotlessi", "ogonek"), 0)
+BASES["iogonek.dotless"] = G["iogonek.dotless"]
+# dotted circle: shows a mark on its own, and HarfBuzz uses it for broken sequences
+G["uni25CC"] = [S((300 + 200 * math.cos(math.radians(a)) - 6, 270 + 200 * math.sin(math.radians(a)) + 7),
+                  (300 + 200 * math.cos(math.radians(a)) + 5, 270 + 200 * math.sin(math.radians(a)) - 6),
+                  w=0.4 if BX else 0.55, t=1.8 if BX else 2.6, p=(1, 1))
+                for a in range(0, 360, 30)]          # 12 separate dots, also with the bold pen
+BASES["uni25CC"] = G["uni25CC"]
+EXTRA_CMAP[0x25CC] = "uni25CC"
+
+# base glyph name -> {anchor kind: (x, y)} in skeleton space, measured now (before the
+# build sets slant and bold transforms), the same way the precomposed letters are placed
+BASE_ANCHORS = {}
+_ASC = set("bdfhklt")
+for _b in list("abcdefghklmnopqrstuvwxyz") + ["dotlessi", "dotlessj"] + list("ABCDEFGHIJKLMNOPQRSTUVWXYZ"):
+    _up = _b[0].isupper() and len(_b) == 1
+    if _up:
+        _top = (_CX.get(_b, anchor(_b, "top")), (805 if _b == "A" else 785) + UPY)
+        _bot = (anchor(_b, "bottom"), -14)
+    elif _b in _ASC:
+        _x = {"b": 145, "h": 145, "k": 145, "l": 150}.get(_b) or _band_safe(_b, 600, 760)
+        _top = (_x, max(580, _ymax(_b) + 60) + UPY)
+        _bot = (anchor(_b, "bottom"), 0)
+    else:
+        _top = (255 if _b == "g" else _CX.get(_b, anchor(_b, "top")), 580 + UPY)
+        _bot = (anchor(_b, "bottom"), 0)
+    BASE_ANCHORS[_b] = {"top": _top, "bottom": _bot, "ogonek": (anchor(_b, "ogonek"), 0)}
+# dotted i and j: their marks above go on the dotless forms (ccmp); these cover marks below
+for _b, _d in (("i", "dotlessi"), ("j", "dotlessj")):
+    BASE_ANCHORS[_b] = dict(BASE_ANCHORS[_d], top=(BASE_ANCHORS[_d]["top"][0], 818 + UPY))
+BASE_ANCHORS["iogonek.dotless"] = dict(BASE_ANCHORS["dotlessi"])
+BASE_ANCHORS["uni25CC"] = {"top": (300, 580 + UPY), "bottom": (300, 0), "ogonek": (450, 0)}

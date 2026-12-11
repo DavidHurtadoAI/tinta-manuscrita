@@ -43,6 +43,10 @@ for f, fn in zip(fonts, files):
                 parts = r.toUnicode().split(";")
                 parts[0] = f"{float(ver):.3f}"
                 r.string = ";".join(parts)
+    if "meta" not in f:                 # design / supported languages: Latin script
+        from fontTools.ttLib import newTable
+        m = newTable("meta"); m.data = {"dlng": "Latn", "slng": "Latn"}
+        f["meta"] = m
     if "fpgm" in f:
         f["head"].flags |= 1 << 3
     f["name"].names = [r for r in f["name"].names if r.platformID != 1]

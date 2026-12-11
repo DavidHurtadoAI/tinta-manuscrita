@@ -4,7 +4,7 @@
 
 **Tinta Manuscrita** is a free handwritten serif type family. Every letter was drawn as pen strokes and then inked with a simulated broad-nib pen, so the text looks written by hand but still reads easily in paragraphs. Its proportions follow [Lora](https://github.com/cyrealtype/lora-cyrillic).
 
-Version 2.200 · [SIL Open Font License 1.1](OFL.txt) · Designed by [David Hurtado](https://davidhurtado.ai)
+Version 2.300 · [SIL Open Font License 1.1](OFL.txt) · Designed by [David Hurtado](https://davidhurtado.ai)
 
 ## What makes it different
 
@@ -12,7 +12,8 @@ Version 2.200 · [SIL Open Font License 1.1](OFL.txt) · Designed by [David Hurt
 - **Contextual alternates:** every letter comes in four forms. The font picks one based on the letter before it, so double letters (*ll*, *ee*, *mm*) never look stamped. This works automatically in any app with OpenType support.
 - **Its own spacing and kerning,** measured on these shapes. A final check makes sure no pair of letters touches in any combination of forms.
 - **Ligatures** for *fi, fl, ff, ffi, ffl* in the roman styles.
-- **Broad language support:** Latin-1 and Latin Extended-A. It covers most European languages written in Latin script, including Spanish, Catalan, English, French, German, Italian, Portuguese, Dutch, the Nordic languages, Polish, Czech, Slovak, Hungarian, Croatian, Slovenian, Romanian, Turkish, the Baltic languages, Maltese and Esperanto. (Welsh is missing ẁ ẃ ẅ ỳ.)
+- **Broad language support:** the full Google Fonts *Latin Core* glyph set (Latin-1, Latin Extended-A and more). It covers most European languages written in Latin script, including Spanish, Catalan, English, French, German, Italian, Portuguese, Dutch, Welsh, the Nordic languages, Polish, Czech, Slovak, Hungarian, Croatian, Slovenian, Romanian, Turkish, the Baltic languages, Maltese and Esperanto.
+- **Combining accents:** the combining marks (U+0300 and following) sit in the right place on any letter, so letters without a precomposed form, such as *ǹ* or *ḿ*, still render well. Above capitals they switch to a flatter form.
 
 ## Two versions: Tinta Manuscrita and Tinta Manuscrita Suelta
 
@@ -89,10 +90,21 @@ Contextual alternates, ligatures and kerning are on by default. Avoid `font-vari
 | `calt` | Contextual alternates: picks one of four forms for each letter | On |
 | `liga` | Standard ligatures (*fi, fl, ff, ffi, ffl*) | On |
 | `kern` | Kerning | On |
+| `ccmp` | Dotless *i* and *j* under accents, flatter accents above capitals | On |
+| `mark` | Places combining accents on their letter | On |
 
 ## Quality checks
 
-The fonts pass [Font Bakery](https://github.com/fonttools/fontbakery) (universal profile) with no failures. One warning remains on purpose: `alt_caron` for ď, ľ, ť and Ľ. These letters use the apostrophe-style caron, which is the correct form for Czech and Slovak, so the warning does not apply. The full reports are in [`docs/fontbakery`](docs/fontbakery). The fonts also pass the OpenType Sanitizer (OTS) used by web browsers.
+The fonts pass [Font Bakery](https://github.com/fonttools/fontbakery) with no failures, both the universal profile and the stricter Google Fonts profile (`googlefonts`). A few warnings remain:
+
+- `alt_caron` for ď, ľ, ť and Ľ, on purpose. These letters use the apostrophe-style caron, which is the correct form for Czech and Slovak.
+- `vendor_id`: the vendor code DHAI is not registered with Microsoft.
+- `name/rfn`: the license text keeps Lora's Reserved Font Name. Font Bakery notes this is fine, because this family does not use the name "Lora".
+- `outline_jaggy_segments`: a few alternates have a small sharp turn left by the pen simulation.
+- `glyphsets/shape_languages`: some optional (auxiliary) letters are missing, such as Ǿ and ǿ for Danish.
+- Checks that depend on Google Fonts' own metadata files (`METADATA.pb`, articles, subsets), which only exist once a family is onboarded.
+
+The full reports are in [`docs/fontbakery`](docs/fontbakery). The fonts also pass the OpenType Sanitizer (OTS) used by web browsers.
 
 The TTF files are hinted with ttfautohint for sharper text on Windows. The WOFF2 files are unhinted and smaller, which suits the web.
 
@@ -117,8 +129,9 @@ LORA_DIR=/path/to/lora/fonts/ttf ./sources/build_all.sh build
 This builds all eight fonts into `build/`. To check them:
 
 ```bash
-pip install fontbakery
+pip install "fontbakery[googlefonts]"
 fontbakery check-universal build/TintaManuscrita/*.ttf
+fontbakery check-googlefonts build/TintaManuscrita/*.ttf
 ```
 
 The Suelta version uses the same code with stronger hand variation. See the `suelta` option in `sources/build_style.sh`.
@@ -139,6 +152,7 @@ The fonts and the code are released under the [SIL Open Font License 1.1](OFL.tx
 
 ## Version history
 
+- **2.300** (11 December 2026): Google Fonts requirements. Combining accents with mark positioning, Welsh letters (Ẁ ẁ Ẃ ẃ Ẅ ẅ Ỳ ỳ), a dotted circle (◌), copyright and license strings in the Google Fonts format, and a `meta` table. Existing letters are unchanged.
 - **2.200** (10 December 2026): smoother C and G. The top arm of C, c, G and g and the bottom of G no longer wobble, in every style and in the accented forms (Ç, Ć, Č, Ğ, Ģ and the rest).
 - **2.100** (10 December 2026): technical review with Font Bakery. Fixes to vertical metrics, STAT table, ligature carets, font names, equal-width math signs, and the shapes of ß and §. Smaller files.
 - **2.000** (10 December 2026): full family (Italic, Bold and Bold Italic added), own spacing and kerning, cleaner outlines.
